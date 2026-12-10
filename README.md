@@ -98,6 +98,8 @@ Images can also be embedded directly in the message as base64 `data:` URIs, whic
 
 Wherever markup can't be rendered -- the event list, the title bar of the event details pane -- an HTML message is shown as plain text with the markup stripped.
 
+Filter conditions on `Message` match an HTML message's text with the markup removed (right-click the MESSAGE heading of an event to see that text).  Advanced Search and the MCP search tools match the raw HTML source instead, so a `Message` condition can match differently there.
+
 ## Your First Project
 
 ### Create a Project

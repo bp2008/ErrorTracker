@@ -75,6 +75,7 @@
 								<li><code class="inline">All conditions must match</code> mode requires at least one <b>condition</b> to match.</li>
 								<li>In <b>conditions</b>, the <code class="inline">Field Name</code> and <code class="inline">Query</code> fields are case-insensitive.</li>
 								<li>A <b>condition's</b> <code class="inline">Field Name</code> field can be <code class="inline">EventType</code>, <code class="inline">SubType</code>, <code class="inline">Message</code>, <code class="inline">Date</code>, <code class="inline">Folder</code>, <code class="inline">Color</code>, or any application-specific tag key. An empty <code class="inline">Field Name</code> will fail the condition.</li>
+								<li>For HTML messages, filters match the message text with its markup removed, but Advanced Search matches the raw HTML source, so a <code class="inline">Message</code> condition can match differently in each. Right-click an event's MESSAGE heading to see the text filters match.</li>
 								<li><b>Actions</b> are executed in the order they are defined above.</li>
 								<li>The <b>action</b> <code class="inline">stop execution against matched event</code> prevents other <b>filters</b> and <b>actions</b> from executing against the matched event for the remainder of the current filtering operation.</li>
 								<li>The <b>action</b> <code class="inline">move event to</code> requires an absolute folder path (e.g. <code class="inline">/ignored/spam</code>).  If the path is invalid or fails to resolve (case-insensitive), the event will not be moved.</li>

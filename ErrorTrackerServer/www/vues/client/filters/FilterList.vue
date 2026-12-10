@@ -9,8 +9,9 @@
 			<div v-else-if="loading || filterSummaries">
 				<div class="heading">Filter List</div>
 				<div v-if="searchQuery" class="filterSearchDetailsContainer"><b>Filtered by <span v-if="regexSearch" title="Regular Expression">regex</span><span v-else title="SQL Full Text Search">SQL FTS</span>:</b> {{searchQuery}} <input type="button" value="Clear" @click="clearSearchQuery" /></div>
-				<div class="filterSummaryList" v-if="filterSummaries && filterSummaries.length">
-					<draggable v-model="filterSummaries" @start="startDragging" @end="endDragging" :move="moveDragging">
+				<div class="filterSummaryList" ref="filterSummaryList" v-if="filterSummaries && filterSummaries.length">
+					<!-- Sortable's own auto-scrolling is disabled in favor of DragAutoScroll, which is faster and easier to trigger. -->
+					<draggable v-model="filterSummaries" @start="startDragging" @end="endDragging" :move="moveDragging" :scroll="false">
 						<router-link v-for="f in filterSummaries"
 									 :key="f.filter.FilterId"
 									 class="filterNode"
@@ -44,6 +45,7 @@
 	import { TextInputDialog, ModalConfirmDialog } from 'appRoot/scripts/ModalDialog';
 	import ControlBar from 'appRoot/vues/client/controls/ControlBar.vue';
 	import draggable from 'vuedraggable'
+	import DragAutoScroll from 'appRoot/scripts/DragAutoScroll';
 
 	export default {
 		components: { ControlBar, draggable },
@@ -73,7 +75,14 @@
 		},
 		created()
 		{
+			this.autoScroll = null; // Not reactive.
 			this.loadFilterSummaries();
+		},
+		beforeDestroy()
+		{
+			if (this.autoScroll)
+				this.autoScroll.destroy();
+			this.autoScroll = null;
 		},
 		computed:
 		{
@@ -147,7 +156,14 @@
 			startDragging(e)
 			{
 				if (this.searchQuery)
+				{
 					toaster.warning("Drag-and-drop is disabled while you have an active search query.");
+					return;
+				}
+				if (!this.autoScroll && this.$refs.filterSummaryList)
+					this.autoScroll = new DragAutoScroll(this.$refs.filterSummaryList);
+				if (this.autoScroll)
+					this.autoScroll.start();
 			},
 			moveDragging(e, originalEvent)
 			{
@@ -156,6 +172,8 @@
 			},
 			endDragging(e)
 			{
+				if (this.autoScroll)
+					this.autoScroll.stop();
 				if (this.searchQuery)
 					return;
 				for (let i = 0; i < this.filterSummaries.length; i++)

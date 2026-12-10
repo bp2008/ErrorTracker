@@ -401,19 +401,7 @@ namespace ErrorTrackerServer
 			if (preserveLineBreaks)
 				str = lineBreakingTag.Replace(str, "\n");
 			str = htmlTag.Replace(str, " ");
-			// Numeric character references above U+FFFF (e.g. "&#128512;") are decoded here, explicitly, into surrogate
-			// pairs.  Some HTML decoders mangle them because they don't fit in a single UTF-16 char.
-			str = astralNumericCharacterReference.Replace(str, m =>
-			{
-				long codePoint;
-				bool ok = m.Groups["hex"].Success
-					? long.TryParse(m.Groups["hex"].Value, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out codePoint)
-					: long.TryParse(m.Groups["dec"].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out codePoint);
-				if (ok && codePoint > 0xFFFF && codePoint <= 0x10FFFF)
-					return char.ConvertFromUtf32((int)codePoint);
-				return m.Value;
-			});
-			str = WebUtility.HtmlDecode(str);
+			str = DecodeHtmlEntities(str);
 			if (preserveLineBreaks)
 			{
 				str = str.Replace("\r\n", "\n").Replace('\r', '\n');
@@ -426,6 +414,179 @@ namespace ErrorTrackerServer
 			if (str.Length == 0)
 				return "[HTML message]";
 			return str;
+		}
+		#endregion
+
+		#region Filter text conversion
+		private static readonly Regex htmlCommentOrDeclaration = new Regex(@"<!--.*?(?:-->|$)|<![^>]*>|<\?[^>]*>",
+			RegexOptions.Singleline | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+		/// <summary>
+		/// Matches an opening or closing tag.  Quoted attribute values may contain "&gt;".  A "&lt;" which is not
+		/// followed by a letter (as in "a &lt; b") is not a tag, which is also how browsers treat it.
+		/// </summary>
+		private static readonly Regex filterTextTag = new Regex(@"<(?<close>/?)(?<name>[a-zA-Z][a-zA-Z0-9]*)(?:""[^""]*""|'[^']*'|[^'"">])*>",
+			RegexOptions.Singleline | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+		/// <summary>
+		/// Whitespace which HTML collapses outside of &lt;pre&gt; blocks.  Notably excludes the non-breaking space.
+		/// </summary>
+		private static readonly Regex collapsibleWhitespace = new Regex(@"[ \t\r\n\f]+",
+			RegexOptions.CultureInvariant | RegexOptions.Compiled);
+		/// <summary>
+		/// Elements which begin on a new line when rendered.  &lt;br&gt; and &lt;pre&gt; are handled separately.
+		/// </summary>
+		private static readonly HashSet<string> filterTextBlockElements = new HashSet<string>(new string[] {
+			"address", "article", "aside", "blockquote", "body", "caption", "center", "dd", "details", "dialog", "div",
+			"dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6",
+			"header", "hr", "html", "legend", "li", "main", "nav", "ol", "p", "section", "summary", "table", "tbody",
+			"tfoot", "thead", "tr", "ul"
+		});
+		// Placeholders used while converting.  They come from Unicode's private use area, and are removed from the
+		// input first, so they can't collide with real message content.
+		private const char filterTextSoftSpace = '\uE000'; // Collapsible whitespace.
+		private const char filterTextSoftBreak = '\uE001'; // The edge of a block element.
+		private const char filterTextHardBreak = '\uE002'; // A <br>.
+
+		/// <summary>
+		/// <para>Converts an HTML event message to the plain text which filter conditions (and advanced searches) on the
+		/// "Message" field are evaluated against.</para>
+		/// <para>The goal is for this to match the text a user sees in the rendered message, so that text copied from the
+		/// message can be pasted into a filter condition and match:</para>
+		/// <list type="bullet">
+		/// <item>Inline tags (&lt;b&gt;, &lt;span&gt;, etc.) are removed without leaving a space behind.</item>
+		/// <item>Block elements (&lt;p&gt;, &lt;div&gt;, &lt;li&gt;, etc.) and &lt;br&gt; become line breaks.</item>
+		/// <item>Outside of &lt;pre&gt;, runs of whitespace collapse to one space as they do when rendered, and whitespace
+		/// at the start and end of a line is removed.  Inside &lt;pre&gt;, whitespace is kept as is.</item>
+		/// <item>Character references are decoded, and non-breaking spaces become ordinary spaces.</item>
+		/// <item>Comments and the content of &lt;script&gt; and &lt;style&gt; elements are removed.</item>
+		/// </list>
+		/// <para>Unlike <see cref="ToPlainText(string)"/>, this converts the entire message and never returns a placeholder.</para>
+		/// </summary>
+		/// <param name="html">HTML event message.</param>
+		/// <returns>The message text.  Returns an empty string if [html] is null or contains no text.</returns>
+		public static string ToFilterText(string html)
+		{
+			if (string.IsNullOrEmpty(html))
+				return "";
+			string str = html;
+			if (str.IndexOfAny(new char[] { filterTextSoftSpace, filterTextSoftBreak, filterTextHardBreak }) > -1)
+				str = str.Replace(filterTextSoftSpace.ToString(), "").Replace(filterTextSoftBreak.ToString(), "").Replace(filterTextHardBreak.ToString(), "");
+			str = scriptOrStyleBlock.Replace(str, "");
+			str = htmlCommentOrDeclaration.Replace(str, "");
+
+			StringBuilder sb = new StringBuilder(str.Length);
+			int preDepth = 0;
+			bool atStartOfPre = false;
+			int pos = 0;
+			foreach (Match m in filterTextTag.Matches(str))
+			{
+				AppendFilterTextChunk(sb, str.Substring(pos, m.Index - pos), preDepth > 0, ref atStartOfPre);
+				pos = m.Index + m.Length;
+
+				string name = m.Groups["name"].Value.ToLowerInvariant();
+				bool isClosingTag = m.Groups["close"].Length > 0;
+				if (name == "br")
+					sb.Append(filterTextHardBreak);
+				else if (name == "pre")
+				{
+					sb.Append(filterTextSoftBreak);
+					if (isClosingTag)
+					{
+						if (preDepth > 0)
+							preDepth--;
+						atStartOfPre = false;
+					}
+					else
+					{
+						preDepth++;
+						atStartOfPre = true; // Browsers ignore a line break immediately following <pre>.
+					}
+				}
+				else if (filterTextBlockElements.Contains(name))
+					sb.Append(filterTextSoftBreak);
+				else if ((name == "td" || name == "th") && !isClosingTag)
+					sb.Append(filterTextSoftSpace); // Table cells are rendered apart from each other.
+			}
+			AppendFilterTextChunk(sb, str.Substring(pos), preDepth > 0, ref atStartOfPre);
+
+			// Resolve the placeholders.  A run of them becomes line breaks if it contains any breaks, otherwise one
+			// space, and disappears entirely at the start and end of the message.
+			StringBuilder result = new StringBuilder(sb.Length);
+			int i = 0;
+			while (i < sb.Length)
+			{
+				char c = sb[i];
+				if (c != filterTextSoftSpace && c != filterTextSoftBreak && c != filterTextHardBreak)
+				{
+					result.Append(c == '\u00A0' ? ' ' : c);
+					i++;
+					continue;
+				}
+				int hardBreaks = 0;
+				bool softBreak = false;
+				int runStart = i;
+				for (; i < sb.Length; i++)
+				{
+					c = sb[i];
+					if (c == filterTextHardBreak)
+						hardBreaks++;
+					else if (c == filterTextSoftBreak)
+						softBreak = true;
+					else if (c != filterTextSoftSpace)
+						break;
+				}
+				bool atStart = result.Length == 0;
+				bool atEnd = i >= sb.Length;
+				int lineBreaks = Math.Max(hardBreaks, softBreak ? 1 : 0);
+				if (lineBreaks > 0)
+				{
+					if (!atStart && !atEnd)
+						result.Append('\n', lineBreaks);
+				}
+				else if (!atStart && !atEnd)
+					result.Append(' ');
+			}
+			return result.ToString();
+		}
+
+		/// <summary>
+		/// Appends one run of text (the content between two tags) to the filter text being built by <see cref="ToFilterText"/>.
+		/// </summary>
+		private static void AppendFilterTextChunk(StringBuilder sb, string chunk, bool inPre, ref bool atStartOfPre)
+		{
+			if (chunk.Length == 0)
+				return;
+			if (inPre)
+			{
+				chunk = chunk.Replace("\r\n", "\n").Replace('\r', '\n');
+				if (atStartOfPre && chunk.StartsWith("\n"))
+					chunk = chunk.Substring(1);
+				atStartOfPre = false;
+			}
+			else
+				chunk = collapsibleWhitespace.Replace(chunk, filterTextSoftSpace.ToString());
+			sb.Append(DecodeHtmlEntities(chunk));
+		}
+
+		/// <summary>
+		/// Decodes HTML character references, including numeric references above U+FFFF.
+		/// </summary>
+		private static string DecodeHtmlEntities(string str)
+		{
+			if (str.IndexOf('&') == -1)
+				return str;
+			// Numeric character references above U+FFFF (e.g. "&#128512;") are decoded here, explicitly, into surrogate
+			// pairs.  Some HTML decoders mangle them because they don't fit in a single UTF-16 char.
+			str = astralNumericCharacterReference.Replace(str, m =>
+			{
+				long codePoint;
+				bool ok = m.Groups["hex"].Success
+					? long.TryParse(m.Groups["hex"].Value, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out codePoint)
+					: long.TryParse(m.Groups["dec"].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out codePoint);
+				if (ok && codePoint > 0xFFFF && codePoint <= 0x10FFFF)
+					return char.ConvertFromUtf32((int)codePoint);
+				return m.Value;
+			});
+			return WebUtility.HtmlDecode(str);
 		}
 		#endregion
 	}

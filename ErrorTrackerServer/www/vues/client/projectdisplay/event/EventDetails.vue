@@ -18,7 +18,7 @@
 				<span class="dateValue" v-text="eventDateFormat(new Date(event.Date))" />
 			</div>
 			<div class="messageContainer">
-				<div class="messageHeading">Message</div>
+				<div class="messageHeading" title="Right-click for options" @contextmenu.stop.prevent="onMessageHeadingContextMenu">Message</div>
 				<!-- The server sanitizes HTML messages before sending them (see HtmlMessageSanitizer.cs); scripts,
 					 embedded content, and images from non-whitelisted origins have already been removed. -->
 				<div class="messageBody htmlMessageBody" v-if="event.MessageHtml" v-html="event.Message" />
@@ -52,6 +52,12 @@
 		<div v-else class="noEvent">
 			[no event selected]
 		</div>
+		<!-- Message Heading Context Menu -->
+		<vue-context ref="messageHeadingMenu">
+			<li>
+				<a role="button" @click.prevent="viewMessageAsFilterEngineSeesIt">View message as the filter engine sees it</a>
+			</li>
+		</vue-context>
 		<!-- Event Context Menu -->
 		<vue-context ref="tagKeyMenu">
 			<template slot-scope="tagName">
@@ -69,6 +75,7 @@
 	import { GetEvent, SetEventListCustomTagKey } from 'appRoot/api/EventData';
 	import { GetDateStr, GetReadableTextColorHexForBackgroundColorHex } from 'appRoot/scripts/Util';
 	import EventBus from 'appRoot/scripts/EventBus';
+	import { FilterTextDialog } from 'appRoot/scripts/ModalDialog';
 	import { VueContext } from 'vue-context';
 
 	export default {
@@ -245,6 +252,21 @@
 				if (typeof window.overrideEventDetailsDateFormat === "function")
 					return window.overrideEventDetailsDateFormat(date);
 				return GetDateStr(date, false);
+			},
+			onMessageHeadingContextMenu(e)
+			{
+				this.$refs.messageHeadingMenu.open(e);
+			},
+			viewMessageAsFilterEngineSeesIt()
+			{
+				if (!this.event)
+					return;
+				// For an HTML message, event.Message holds sanitized markup, so the server also sends the text that
+				// filter conditions are tested against.  A plain-text message is tested exactly as it is.
+				if (this.event.MessageHtml)
+					FilterTextDialog(this.event.MessageFilterText || "", true);
+				else
+					FilterTextDialog(this.event.Message, false);
 			},
 			onTagKeyContextMenu(e, tag)
 			{
@@ -433,6 +455,7 @@
 		color: #777777;
 		text-transform: uppercase;
 		padding: 10px 0px 10px 0px;
+		cursor: context-menu;
 	}
 
 	.messageBody

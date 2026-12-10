@@ -386,7 +386,7 @@ namespace ErrorTrackerServer.Mcp
 			"Condition semantics (same as the filter engine): matching is case-insensitive. tagKey is a tag name (case-insensitive) or one of the reserved names \"EventType\", \"SubType\", \"Message\", \"Date\", \"Folder\", \"Color\". "
 			+ "A missing tag counts as an empty string, so an inverted (invert: true) Contains condition MATCHES events that lack the tag. An empty tagKey never matches. "
 			+ "Without regex, Contains/Equals/StartsWith/EndsWith are literal string tests. With regex: true, query is a regular expression and Equals/StartsWith/EndsWith add ^ and $ anchors automatically. "
-			+ "\"Message\" sees the full raw stored message: HTML source when the event's message is HTML (see messageSearchPrefix in get_events). "
+			+ "For an HTML message, \"Message\" differs: filters test the message text with markup removed, but searches test the raw stored HTML source (see messageSearchPrefix in get_events). "
 			+ "\"Color\" is the 6-digit hex color without \"#\" (e.g. \"EBEBEB\"). \"EventType\" is \"Error\", \"Info\" or \"Debug\".";
 
 		/// <summary>

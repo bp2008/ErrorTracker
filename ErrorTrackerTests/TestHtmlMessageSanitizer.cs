@@ -293,6 +293,63 @@ namespace ErrorTrackerTests
 		}
 		#endregion
 
+		#region Filter text conversion
+		[TestMethod]
+		public void FilterTextRemovesInlineTagsWithoutAddingSpaces()
+		{
+			Assert.AreEqual("Error: disk full", HtmlMessageSanitizer.ToFilterText("<b>Error</b><span>:</span> disk <i>full</i>"));
+			Assert.AreEqual("Hello world", HtmlMessageSanitizer.ToFilterText("<p>Hello <b>world</b></p>"));
+		}
+
+		[TestMethod]
+		public void FilterTextTurnsBlocksAndBreaksIntoLines()
+		{
+			Assert.AreEqual("one\ntwo", HtmlMessageSanitizer.ToFilterText("<div>one</div>\r\n\r\n<div>two</div>"));
+			Assert.AreEqual("one\ntwo\n\nthree", HtmlMessageSanitizer.ToFilterText("one <br> two<br/><br />three"));
+			Assert.AreEqual("a\nb\nc", HtmlMessageSanitizer.ToFilterText("<ul><li>a</li><li>b</li></ul><p>c</p>"));
+		}
+
+		[TestMethod]
+		public void FilterTextCollapsesWhitespaceLikeABrowser()
+		{
+			Assert.AreEqual("a b c", HtmlMessageSanitizer.ToFilterText("  a \t\r\n  b   c  "));
+			Assert.AreEqual("a  b", HtmlMessageSanitizer.ToFilterText("a&nbsp; b"));
+		}
+
+		[TestMethod]
+		public void FilterTextKeepsWhitespaceInsidePre()
+		{
+			Assert.AreEqual("Trace:\nat A()\n\tat B()\n  at C()", HtmlMessageSanitizer.ToFilterText("Trace:<pre>\r\nat A()\r\n\tat B()\n  at C()</pre>"));
+		}
+
+		[TestMethod]
+		public void FilterTextDecodesEntitiesAndDropsHiddenContent()
+		{
+			Assert.AreEqual("a < b & c \U0001F600", HtmlMessageSanitizer.ToFilterText("a &lt; b &amp; c &#128512;"));
+			Assert.AreEqual("<b>not a tag</b>", HtmlMessageSanitizer.ToFilterText("&lt;b&gt;not a tag&lt;/b&gt;"));
+			Assert.AreEqual("visible", HtmlMessageSanitizer.ToFilterText("<!-- hidden --><script>var a = 1;</script>visible<style>p { color: red; }</style>"));
+			Assert.AreEqual("link", HtmlMessageSanitizer.ToFilterText("<a title=\"x > y\" href=\"https://example.com\">link</a>"));
+		}
+
+		[TestMethod]
+		public void FilterTextIsEmptyWhenThereIsNoText()
+		{
+			Assert.AreEqual("", HtmlMessageSanitizer.ToFilterText(null));
+			Assert.AreEqual("", HtmlMessageSanitizer.ToFilterText(""));
+			Assert.AreEqual("", HtmlMessageSanitizer.ToFilterText("<img src=\"https://example.com/x.png\" />"));
+		}
+
+		[TestMethod]
+		public void FilterEngineMatchesHtmlMessagesWithoutMarkup()
+		{
+			ErrorTrackerServer.Database.Project.Model.Event html = new ErrorTrackerServer.Database.Project.Model.Event() { Message = "<p>Disk <b>C:</b> is full</p>", MessageHtml = true };
+			Assert.AreEqual("Disk C: is full", html.GetMessageForFilters());
+
+			ErrorTrackerServer.Database.Project.Model.Event plain = new ErrorTrackerServer.Database.Project.Model.Event() { Message = "<p>Disk <b>C:</b> is full</p>", MessageHtml = false };
+			Assert.AreEqual(plain.Message, plain.GetMessageForFilters(), "Plain-text messages must be matched exactly as stored.");
+		}
+		#endregion
+
 		#region Settings editor
 		[TestMethod]
 		public void WhitelistSettingIsEditableAsATextArea()

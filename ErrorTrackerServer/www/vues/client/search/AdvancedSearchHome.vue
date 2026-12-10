@@ -35,6 +35,7 @@
 					<ul>
 						<li>In <b>conditions</b>, the <code class="inline">Field Name</code> and <code class="inline">Query</code> fields are case-insensitive.</li>
 						<li>A <b>condition's</b> <code class="inline">Field Name</code> field can be <code class="inline">EventType</code>, <code class="inline">SubType</code>, <code class="inline">Message</code>, <code class="inline">Date</code>, <code class="inline">Color</code>, or any application-specific tag key. An empty <code class="inline">Field Name</code> will fail the condition. <code class="inline">Folder</code> is not available to be searched at this time because folders are a tree structure and the string path for each event is not stored in the database, nor is it easy to generate the string using SQL.</li>
+						<li>For HTML messages, filters match the message text with its markup removed, but Advanced Search matches the raw HTML source, so a <code class="inline">Message</code> condition can match differently in each.</li>
 					</ul>
 				</div>
 			</div>

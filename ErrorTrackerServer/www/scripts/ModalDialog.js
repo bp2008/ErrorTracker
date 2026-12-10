@@ -9,6 +9,7 @@ import SelectFolderPopup from 'appRoot/vues/client/controls/SelectFolderPopup.vu
 import SelectProjectPopup from 'appRoot/vues/client/controls/SelectProjectPopup.vue';
 import GeolocateIPPopup from 'appRoot/vues/common/controls/GeolocateIPPopup.vue';
 import ProgressPopup from 'appRoot/vues/common/controls/ProgressPopup.vue';
+import FilterTextPopup from 'appRoot/vues/client/controls/FilterTextPopup.vue';
 
 //////////////////////////////////////////////////
 // Container Registration / Dialog Registration //
@@ -246,6 +247,17 @@ export function GeolocateIPDialog(ip)
 {
 	let args = { ip };
 	return ModalDialog(GeolocateIPPopup, args);
+}
+/**
+ * Opens a dialog box which shows an event message as the filter engine sees it, with whitespace made visible. Returns a promise which resolves when the dialog closes. Does not reject.
+ * @param {String} text The message text that filter conditions on the "Message" field are tested against.
+ * @param {Boolean} isHtml True if the event's message is HTML (and [text] is that HTML with its markup removed).
+ * @returns {Promise} Returns a promise which resolves when the dialog closes. Does not reject.
+ */
+export function FilterTextDialog(text, isHtml)
+{
+	let args = { text: text || "", isHtml: !!isHtml };
+	return ModalDialog(FilterTextPopup, args);
 }
 /**
  * Opens a dialog box which shows a loading spinner and a short message. Returns an object with a "close" method which you MUST call later.

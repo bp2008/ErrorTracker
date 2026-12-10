@@ -61,7 +61,7 @@ These come from `Filtering/FilterEngine.cs` and MUST be reflected in tool descri
 2. A **missing tag is treated as an empty string**. So an inverted `Contains "x"` condition *matches* events that lack the tag.
 3. A condition with an **empty `TagKey` never matches**.
 4. With `ConditionHandling: All`, a filter whose conditions are all disabled **never matches**. Use `Unconditional` to match everything.
-5. A `Message` condition sees the **raw stored message**, which is HTML source when `MessageHtml` is true.
+5. When `MessageHtml` is true, a `Message` condition in a **filter** sees the message text with markup removed (`HtmlMessageSanitizer.ToFilterText`), but a **search** sees the raw stored HTML source.  No migration stores the converted text, so SQL searches can't match it.
 6. A `Date` condition compares against the **server's local time formatted as `yyyy/MM/dd hh:mm:ss tt`**. This is close to useless for agents.
 7. `Folder` compares against the event's **absolute folder path at that moment in the run**. An earlier `MoveTo` changes it for later filters.
 8. Actions run in order. **`Delete` and `StopExecution` end processing of that event**: no later actions or filters run on it.

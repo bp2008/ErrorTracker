@@ -100,6 +100,7 @@ namespace ErrorTrackerServer.Controllers
 					// The database holds the message exactly as it was submitted; it is sanitized here, on its way
 					// out, so that changes to the sanitizer's settings also apply to events submitted previously.
 					ev.MessageText = HtmlMessageSanitizer.ToPlainText(ev.Message);
+					ev.MessageFilterText = ev.GetMessageForFilters();
 					ev.MessageSearchPrefix = ev.Message == null || ev.Message.Length <= Event.messageChars ? ev.Message : ev.Message.Substring(0, Event.messageChars);
 					ev.Message = HtmlMessageSanitizer.Sanitize(ev.Message);
 				}

@@ -101,6 +101,7 @@
 	import { TextInputDialog, ModalConfirmDialog } from 'appRoot/scripts/ModalDialog';
 	import EventBus from 'appRoot/scripts/EventBus';
 	import { ParseDraggingItems } from 'appRoot/scripts/Util';
+	import DragAutoScroll from 'appRoot/scripts/DragAutoScroll';
 	import svg1 from 'appRoot/images/sprite/arrow_right_alt.svg';
 	import svg2 from 'appRoot/images/sprite/search.svg';
 
@@ -147,8 +148,16 @@
 			this.loadFilters();
 			this.loadFolders();
 		},
+		mounted()
+		{
+			// Scrolls the folder tree when a folder or event is dragged near its top or bottom edge.
+			this.autoScroll = new DragAutoScroll(this.$el, { alwaysOn: true }); // Not reactive.
+		},
 		beforeDestroy()
 		{
+			if (this.autoScroll)
+				this.autoScroll.destroy();
+			this.autoScroll = null;
 			EventBus.$off("eventReadStateChanged", this.eventReadStateChanged);
 			EventBus.$off("eventMoved", this.eventMoved);
 			EventBus.$off("eventDeleted", this.eventDeleted);

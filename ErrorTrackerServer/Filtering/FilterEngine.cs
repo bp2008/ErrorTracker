@@ -477,7 +477,7 @@ namespace ErrorTrackerServer.Filtering
 			string keyLower = condition.TagKey.ToLower();
 			string valueToTest = null;
 			if (keyLower == "message")
-				valueToTest = e.Message;
+				valueToTest = e.GetMessageForFilters(); // HTML messages are matched without their markup.
 			else if (keyLower == "eventtype")
 				valueToTest = e.EventType.ToString();
 			else if (keyLower == "subtype")

@@ -89,6 +89,32 @@ namespace ErrorTrackerServer.Database.Project.Model
 		/// </summary>
 		[JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
 		public string MessageSearchPrefix;
+		/// <summary>
+		/// <para>The message as filter conditions see it (see <see cref="GetMessageForFilters"/>), so the web interface can show it to a user who is writing a filter.</para>
+		/// <para>Populated alongside <see cref="MessageText"/>, and likewise not persisted in the database.</para>
+		/// </summary>
+		[JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+		public string MessageFilterText;
+
+		// Cache for GetMessageForFilters, because a filter run may evaluate many Message conditions against the same event.
+		private string filterTextCacheSource;
+		private string filterTextCache;
+		/// <summary>
+		/// <para>Returns the message as filter conditions on the "Message" field see it.</para>
+		/// <para>For a plain-text message, this is <see cref="Message"/> itself.  For an HTML message, it is the text the
+		/// user would see in the rendered message, without markup (see <see cref="HtmlMessageSanitizer.ToFilterText"/>).</para>
+		/// </summary>
+		public string GetMessageForFilters()
+		{
+			if (!MessageHtml)
+				return Message;
+			if (filterTextCache == null || !ReferenceEquals(filterTextCacheSource, Message))
+			{
+				filterTextCache = HtmlMessageSanitizer.ToFilterText(Message);
+				filterTextCacheSource = Message;
+			}
+			return filterTextCache;
+		}
 
 		public override string ToString()
 		{
